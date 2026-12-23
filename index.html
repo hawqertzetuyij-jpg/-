@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نط وتفادَ</title> 
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at top, #172554 0%, #0b1020 55%, #050814 100%);
+      color: #fff; font-family: system-ui, -apple-system, sans-serif;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; }
+    .hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 10; gap: 8px; flex-wrap: wrap;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(125, 211, 252, 0.25);
+      border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 700;
+      display: flex; align-items: center; gap: 7px; box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    }
+    .controls { display: flex; gap: 8px; pointer-events: auto; }
+    button, select {
+      background: linear-gradient(180deg, #1e293b, #0f172a); color: #fff;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 12px;
+      padding: 8px 13px; font-size: 14px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      touch-action: manipulation; position: relative; z-index: 5;
+    }
+    button.primary {
+      background: linear-gradient(180deg, #4ade80, #16a34a); color: #052e16; border: none;
+    }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82);
+      display: flex; align-items: center; justify-content: center; z-index: 40; padding: 16px;
+    }
+    .hidden { display: none !important; }
+    .card {
+      width: 100%; max-width: 440px; background: #0f172a;
+      border: 1px solid rgba(255,255,255,0.15); border-radius: 20px; padding: 20px; text-align: center;
+      position: relative; z-index: 41;
+    }
+    .card h1, .card h2 { margin: 0 0 10px; }
+    .card p { margin: 0 0 16px; color: #cbd5e1; font-size: 14px; }
+    .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .shop-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px; margin: 14px 0; max-height: 55vh; overflow-y: auto;
+    }
+    .char-item {
+      background: #1e293b; border: 2px solid transparent; border-radius: 14px;
+      padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .char-item.active { border-color: #22c55e; }
+    .char-preview {
+      width: 54px; height: 54px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 -4px 0 rgba(0,0,0,0.25), 0 6px 14px rgba(0,0,0,0.35);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="hud">
+    <div class="pill">
+      <span id="scoreLbl">النقاط:</span> <span id="scoreVal">0</span>
+      <span>|</span>
+      <span id="bestLbl">الأفضل:</span> <span id="bestVal">0</span>
+      <span>|</span>
+      <span>🪙</span> <span id="coinsVal">0</span>
+      <span id="magBadge" class="hidden">🧲 <span id="magSec">10</span>s</span>
+    </div>
+    <div class="controls">
+      <select id="langSelect" aria-label="Language">
+        <option value="ar">العربية</option>
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+        <option value="es">Español</option>
+        <option value="de">Deutsch</option>
+        <option value="tr">Türkçe</option>
+      </select>
+      <button id="soundBtn">🔊</button>
+      <button id="shopBtn">🛒</button>
+    </div>
+  </div>
+
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <h1 id="titleTxt">نط وتفادَ</h1>
+      <p id="subTxt">اقفز حتى 3 مرات، اجمع العملات، واستخدم المغناطيس لمدة 10 ثوانٍ.</p>
+      <div class="row">
+        <button id="startBtn" class="primary">ابدأ اللعب</button>
+        <button id="openShopStart">المتجر</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <h2 id="overTitle">انتهت الجولة</h2>
+      <p id="overStats">النقاط: 0 | العملات: 0</p>
+      <div class="row">
+        <button id="restartBtn" class="primary">إعادة اللعب</button>
+        <button id="openShopOver">المتجر</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="shopOverlay" class="overlay hidden">
+    <div class="card">
+      <h2 id="shopTitle">المتجر</h2>
+      <p>🪙 <span id="shopCoins">0</span></p>
+      <div id="shopGrid" class="shop-grid"></div>
+      <button id="closeShopBtn">إغلاق</button>
+    </div>
+  </div>
+
+  <script>
+    const I18N = {
+      ar: {
+        title: 'نط وتفادَ',
+        sub: 'اقفز حتى 3 مرات، اجمع العملات، واستخدم المغناطيس لمدة 10 ثوانٍ.',
+        start: 'ابدأ اللعب', shop: 'المتجر', over: 'انتهت الجولة',
+        restart: 'إعادة اللعب', close: 'إغلاق', score: 'النقاط:', best: 'الأفضل:',
+        equip: 'اختيار', equipped: 'مفعّل', buy: 'شراء'
+      },
+      en: {
+        title: 'Hop & Dodge',
+        sub: 'Triple jump, collect coins, and grab the 10s magnet.',
+        start: 'Play', shop: 'Shop', over: 'Game Over',
+        restart: 'Play Again', close: 'Close', score: 'Score:', best: 'Best:',
+        equip: 'Select', equipped: 'Active', buy: 'Buy'
+      },
+      fr: {
+        title: 'Saute & Évite',
+        sub: 'Triple saut, pièces et aimant de 10s.',
+        start: 'Jouer', shop: 'Boutique', over: 'Fin',
+        restart: 'Rejouer', close: 'Fermer', score: 'Score:', best: 'Record:',
+        equip: 'Choisir', equipped: 'Actif', buy: 'Acheter'
+      },
+      es: {
+        title: 'Salta y Esquiva',
+        sub: 'Triple salto, monedas e imán de 10s. Toca la pantalla para saltar.',
+        start: 'Jugar', shop: 'Tienda', over: 'Fin',
+        restart: 'Reintentar', close: 'Cerrar', score: 'Puntos:', best: 'Mejor:',
+        equip: 'Elegir', equipped: 'Activo', buy: 'Comprar'
+      },
+      de: {
+        title: 'Hüpf & Ausweichen',
+        sub: 'Dreifachsprung, Münzen und 10s Magnet. Zum Springen tippen.',
+        start: 'Starten', shop: 'Shop', over: 'Spiel vorbei',
+        restart: 'Nochmal', close: 'Schließen', score: 'Punkte:', best: 'Rekord:',
+        equip: 'Wählen', equipped: 'Aktiv', buy: 'Kaufen'
+      },
+      tr: {
+        title: 'Zıpla ve Kaç',
+        sub: 'Üçlü zıplama, paralar ve 10sn mıknatıs. Zıplamak için dokun.',
+        start: 'Oyna', shop: 'Mağaza', over: 'Oyun Bitti',
+        restart: 'Tekrar', close: 'Kapat', score: 'Skor:', best: 'En İyi:',
+        equip: 'Seç', equipped: 'Aktif', buy: 'Satın Al'
+      }
+    };
+
+    const CHARS = [
+      { id: 'robo', name: 'روبوت', price: 0, color: '#38bdf8', accent: '#e0f2fe', eye: '#0f172a' },
+      { id: 'fox', name: 'ثعلب', price: 30, color: '#fb923c', accent: '#ffedd5', eye: '#1c1917' },
+      { id: 'cat', name: 'قطة', price: 60, color: '#f472b6', accent: '#fce7f3', eye: '#1f2937' },
+      { id: 'dino', name: 'دينو', price: 100, color: '#4ade80', accent: '#dcfce7', eye: '#052e16' },
+      { id: 'astro', name: 'رائد', price: 150, color: '#c084fc', accent: '#f3e8ff', eye: '#1e1b4b' },
+      { id: 'gold', name: 'ذهبي', price: 250, color: '#facc15', accent: '#fef9c3', eye: '#422006' }
+    ];
+
+    const state = {
+      lang: localStorage.getItem('hd_lang') || 'ar',
+      coins: Number(localStorage.getItem('hd_coins') || 0),
+      best: Number(localStorage.getItem('hd_best') || 0),
+      owned: JSON.parse(localStorage.getItem('hd_owned') || '["robo"]'),
+      selected: localStorage.getItem('hd_char') || 'robo',
+      sound: localStorage.getItem('hd_sound') !== '0',
+      running: false,
+      score: 0,
+      speed: 300,
+      spawnTimer: 0,
+      coinTimer: 0,
+      invuln: 0,
+      magnetTime: 0
+    };
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0, groundY = 0;
+
+    const player = { x: 80, y: 0, w: 38, h: 38, vy: 0, jumps: 0 };
+    const obstacles = [];
+    const coins = [];
+    const stars = Array.from({ length: 45 }, () => ({
+      x: Math.random(), y: Math.random() * 0.75, r: 1 + Math.random() * 2, s: 0.15 + Math.random() * 0.45
+    }));
+
+    let audioCtx = null;
+    function beep(freq = 440, duration = 0.08) {
+      if (!state.sound) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function saveState() {
+      localStorage.setItem('hd_lang', state.lang);
+      localStorage.setItem('hd_coins', String(state.coins));
+      localStorage.setItem('hd_best', String(state.best));
+      localStorage.setItem('hd_owned', JSON.stringify(state.owned));
+      localStorage.setItem('hd_char', state.selected);
+      localStorage.setItem('hd_sound', state.sound ? '1' : '0');
+    }
+
+    function updateHud() {
+      document.getElementById('scoreVal').textContent = String(Math.floor(state.score));
+      document.getElementById('bestVal').textContent = String(Math.floor(state.best));
+      document.getElementById('coinsVal').textContent = String(state.coins);
+      document.getElementById('shopCoins').textContent = String(state.coins);
+      const magBadge = document.getElementById('magBadge');
+      if (state.magnetTime > 0) {
+        magBadge.classList.remove('hidden');
+        document.getElementById('magSec').textContent = String(Math.ceil(state.magnetTime));
+      } else {
+        magBadge.classList.add('hidden');
+      }
+    }
+
+    function applyI18n() {
+      const t = I18N[state.lang] || I18N.ar;
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+      document.getElementById('langSelect').value = state.lang;
+      document.getElementById('titleTxt').textContent = t.title;
+      document.getElementById('subTxt').textContent = t.sub;
+      document.getElementById('startBtn').textContent = t.start;
+      document.getElementById('openShopStart').textContent = t.shop;
+      document.getElementById('overTitle').textContent = t.over;
+      document.getElementById('restartBtn').textContent = t.restart;
+      document.getElementById('openShopOver').textContent = t.shop;
+      document.getElementById('shopTitle').textContent = t.shop;
+      document.getElementById('closeShopBtn').textContent = t.close;
+      document.getElementById('scoreLbl').textContent = t.score;
+      document.getElementById('bestLbl').textContent = t.best;
+      document.getElementById('soundBtn').textContent = state.sound ? '🔊' : '🔇';
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const bottomSafe = W <= 640 ? Math.max(120, H * 0.2) : Math.max(85, H * 0.17);
+      groundY = H - bottomSafe;
+      player.x = Math.min(120, Math.max(48, W * 0.15));
+      if (!state.running) player.y = groundY - player.h;
+    }
+
+    function drawCharacterSprite(targetCtx, ch, x, y, w, h, timeSec = 0) {
+      const grad = targetCtx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, ch.accent);
+      grad.addColorStop(0.28, ch.color);
+      grad.addColorStop(1, '#0f172a');
+
+      targetCtx.fillStyle = grad;
+      targetCtx.beginPath();
+      targetCtx.roundRect(x, y, w, h, 12);
+      targetCtx.fill();
+
+      targetCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+      targetCtx.lineWidth = 2;
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = ch.color;
+      if (ch.id === 'robo') {
+        targetCtx.fillRect(x + w * 0.45, y - 9, 4, 9);
+        targetCtx.beginPath();
+        targetCtx.arc(x + w * 0.45 + 2, y - 11, 4, 0, Math.PI * 2);
+        targetCtx.fill();
+      } else if (ch.id === 'fox' || ch.id === 'cat') {
+        targetCtx.beginPath();
+        targetCtx.moveTo(x + 6, y + 4);
+        targetCtx.lineTo(x + 14, y - 10);
+        targetCtx.lineTo(x + 20, y + 4);
+        targetCtx.closePath();
+        targetCtx.fill();
+        targetCtx.beginPath();
+        targetCtx.moveTo(x + w - 6, y + 4);
+        targetCtx.lineTo(x + w - 14, y - 10);
+        targetCtx.lineTo(x + w - 20, y + 4);
+        targetCtx.closePath();
+        targetCtx.fill();
+      }
+
+      const blink = Math.sin(timeSec * 3.2) > 0.97;
+      targetCtx.fillStyle = ch.eye;
+      if (blink) {
+        targetCtx.fillRect(x + w * 0.25, y + h * 0.38, 7, 2);
+        targetCtx.fillRect(x + w * 0.62, y + h * 0.38, 7, 2);
+      } else {
+        targetCtx.beginPath();
+        targetCtx.arc(x + w * 0.32, y + h * 0.38, 4.2, 0, Math.PI * 2);
+        targetCtx.arc(x + w * 0.68, y + h * 0.38, 4.2, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.beginPath();
+        targetCtx.arc(x + w * 0.335, y + h * 0.36, 1.5, 0, Math.PI * 2);
+        targetCtx.arc(x + w * 0.695, y + h * 0.36, 1.5, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      targetCtx.strokeStyle = ch.eye;
+      targetCtx.lineWidth = 2.2;
+      targetCtx.beginPath();
+      targetCtx.arc(x + w * 0.5, y + h * 0.62, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+      targetCtx.stroke();
+    }
+
+    function renderShop() {
+      const t = I18N[state.lang] || I18N.ar;
+      const grid = document.getElementById('shopGrid');
+      grid.innerHTML = '';
+      CHARS.forEach((ch) => {
+        const owned = state.owned.includes(ch.id);
+        const active = state.selected === ch.id;
+        const item = document.createElement('div');
+        item.className = 'char-item' + (active ? ' active' : '');
+
+        const mini = document.createElement('canvas');
+        mini.width = 64;
+        mini.height = 64;
+        mini.className = 'char-preview';
+        const mctx = mini.getContext('2d');
+        drawCharacterSprite(mctx, ch, 10, 14, 44, 44, 0);
+
+        const title = document.createElement('div');
+        title.textContent = ch.name;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        if (active) {
+          btn.textContent = t.equipped;
+          btn.disabled = true;
+        } else if (owned) {
+          btn.textContent = t.equip;
+          btn.addEventListener('click', () => {
+            state.selected = ch.id;
+            saveState();
+            renderShop();
+          });
+        } else {
+          btn.textContent = `${t.buy} (${ch.price})`;
+          btn.addEventListener('click', () => {
+            if (state.coins >= ch.price) {
+              state.coins -= ch.price;
+              state.owned.push(ch.id);
+              state.selected = ch.id;
+              saveState();
+              updateHud();
+              renderShop();
+              beep(740, 0.1);
+            }
+          });
+        }
+        item.append(mini, title, btn);
+        grid.appendChild(item);
+      });
+    }
+
+    function showOverlay(id) {
+      ['startOverlay', 'gameOverOverlay', 'shopOverlay'].forEach((ov) => {
+        document.getElementById(ov).classList.toggle('hidden', ov !== id);
+      });
+    }
+
+    function hideOverlays() {
+      ['startOverlay', 'gameOverOverlay', 'shopOverlay'].forEach((ov) => {
+        document.getElementById(ov).classList.add('hidden');
+      });
+    }
+
+    function resetGame() {
+      hideOverlays();
+      state.running = true;
+      state.score = 0;
+      state.speed = 300;
+      state.spawnTimer = 0.7;
+      state.coinTimer = 0.5;
+      state.invuln = 0;
+      state.magnetTime = 0;
+      obstacles.length = 0;
+      coins.length = 0;
+      player.y = groundY - player.h;
+      player.vy = 0;
+      player.jumps = 0;
+      updateHud();
+      beep(620, 0.08);
+    }
+
+    function jump() {
+      if (!state.running) return;
+      if (player.jumps < 3) {
+        player.vy = -560;
+        player.jumps += 1;
+        beep(440 + player.jumps * 90, 0.07);
+      }
+    }
+
+    function endGame() {
+      state.running = false;
+      if (state.score > state.best) state.best = Math.floor(state.score);
+      saveState();
+      updateHud();
+      const t = I18N[state.lang] || I18N.ar;
+      document.getElementById('overStats').textContent = `${t.score} ${Math.floor(state.score)} | 🪙 ${state.coins}`;
+      showOverlay('gameOverOverlay');
+      beep(210, 0.18);
+    }
+
+    function update(dt) {
+      stars.forEach((s) => {
+        s.x -= s.s * dt * (state.running ? state.speed / 220 : 0.25);
+        if (s.x < 0) { s.x = 1; s.y = Math.random() * 0.75; }
+      });
+      if (!state.running) return;
+
+      state.score += dt * 12;
+      state.speed = Math.min(620, state.speed + dt * 6);
+      if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
+      if (state.magnetTime > 0) state.magnetTime = Math.max(0, state.magnetTime - dt);
+
+      player.vy += 1550 * dt;
+      player.y += player.vy * dt;
+      if (player.y >= groundY - player.h) {
+        player.y = groundY - player.h;
+        player.vy = 0;
+        player.jumps = 0;
+      }
+
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        const h = 34 + Math.random() * 28;
+        obstacles.push({ x: W + 24, y: groundY - h, w: 30, h });
+        state.spawnTimer = Math.max(0.75, 1.45 - state.speed / 650) + Math.random() * 0.5;
+      }
+
+      state.coinTimer -= dt;
+      if (state.coinTimer <= 0) {
+        const isMagnet = Math.random() < 0.14;
+        const onGround = !isMagnet && Math.random() < 0.5;
+        const count = isMagnet ? 1 : (Math.random() < 0.55 ? 3 : 1);
+        const baseY = onGround ? (groundY - 16) : (groundY - 45 - Math.random() * 85);
+        for (let k = 0; k < count; k++) {
+          coins.push({
+            x: W + 20 + k * 28,
+            y: onGround ? baseY : (baseY - (count === 3 && k === 1 ? 18 : 0)),
+            r: 10,
+            type: isMagnet ? 'magnet' : 'coin'
+          });
+        }
+        state.coinTimer = 0.9 + Math.random() * 0.7;
+      }
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const ob = obstacles[i];
+        ob.x -= state.speed * dt;
+        const hit =
+          player.x + 6 < ob.x + ob.w &&
+          player.x + player.w - 6 > ob.x &&
+          player.y + 6 < ob.y + ob.h &&
+          player.y + player.h - 4 > ob.y;
+        if (hit && state.invuln <= 0) {
+          endGame();
+          return;
+        }
+        if (ob.x + ob.w < -40) obstacles.splice(i, 1);
+      }
+
+      const px = player.x + player.w / 2;
+      const py = player.y + player.h / 2;
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i];
+        if (state.magnetTime > 0 && c.type === 'coin') {
+          const dx = px - c.x, dy = py - c.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < 260) {
+            c.x += (dx / dist) * 440 * dt;
+            c.y += (dy / dist) * 440 * dt;
+          }
+        }
+        c.x -= state.speed * dt;
+        if (Math.hypot(px - c.x, py - c.y) < c.r + 24) {
+          if (c.type === 'magnet') {
+            state.magnetTime = 6;
+            beep(880, 0.12);
+          } else {
+            state.coins += 1;
+            beep(780, 0.06);
+          }
+          saveState();
+          coins.splice(i, 1);
+          continue;
+        }
+        if (c.x < -30) coins.splice(i, 1);
+      }
+      updateHud();
+    }
+
+    function draw() {
+      const nowSec = performance.now() / 1000;
+      ctx.clearRect(0, 0, W, H);
+
+      stars.forEach((s) => {
+        const alpha = 0.45 + 0.55 * Math.abs(Math.sin(nowSec * (1 + s.s * 2) + s.x * 20));
+        ctx.fillStyle = `rgba(248, 250, 252, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const groundGrad = ctx.createLinearGradient(0, groundY, 0, H);
+      groundGrad.addColorStop(0, '#1e293b');
+      groundGrad.addColorStop(1, '#090d16');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, groundY, W, H - groundY);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, groundY, W, 3);
+
+      const charObj = CHARS.find((c) => c.id === state.selected) || CHARS[0];
+      const cx = player.x + player.w / 2;
+      const cy = player.y + player.h / 2;
+      if (state.magnetTime > 0) {
+        const pulse = 34 + Math.sin(nowSec * 10) * 5;
+        const aura = ctx.createRadialGradient(cx, cy, 12, cx, cy, pulse + 12);
+        aura.addColorStop(0, 'rgba(236, 72, 153, 0.05)');
+        aura.addColorStop(0.7, 'rgba(236, 72, 153, 0.35)');
+        aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulse + 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(244, 114, 182, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      drawCharacterSprite(ctx, charObj, player.x, player.y, player.w, player.h, nowSec);
+
+      obstacles.forEach((ob) => {
+        const g = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
+        g.addColorStop(0, '#fb7185');
+        g.addColorStop(0.4, '#ef4444');
+        g.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 7);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(254, 205, 211, 0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      });
+
+      coins.forEach((c) => {
+        if (c.type === 'magnet') {
+          ctx.fillStyle = '#ec4899';
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r + 1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('M', c.x, c.y + 0.5);
+        } else {
+          const cg = ctx.createRadialGradient(c.x - 3, c.y - 3, 2, c.x, c.y, c.r);
+          cg.addColorStop(0, '#fef08a');
+          cg.addColorStop(0.65, '#facc15');
+          cg.addColorStop(1, '#ca8a04');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r - 3.5, -0.8, 1.2);
+          ctx.stroke();
+        }
+      });
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      try {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        draw();
+      } catch (err) {
+        console.error('Game loop error:', err);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('resize', resize);
+    function bindTap(id, fn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fn();
+      });
+    }
+    bindTap('startBtn', resetGame);
+    bindTap('restartBtn', resetGame);
+    bindTap('shopBtn', () => { renderShop(); showOverlay('shopOverlay'); });
+    bindTap('openShopStart', () => { renderShop(); showOverlay('shopOverlay'); });
+    bindTap('openShopOver', () => { renderShop(); showOverlay('shopOverlay'); });
+    bindTap('closeShopBtn', () => {
+      hideOverlays();
+      if (!state.running) showOverlay('startOverlay');
+    });
+    bindTap('soundBtn', () => {
+      state.sound = !state.sound;
+      saveState();
+      applyI18n();
+    });
+    document.getElementById('langSelect').addEventListener('change', (e) => {
+      state.lang = e.target.value;
+      saveState();
+      applyI18n();
+      renderShop();
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.running) {
+        e.preventDefault();
+        jump();
+      }
+    }, { passive: false });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        jump();
+      }
+    });
+
+    resize();
+    applyI18n();
+    updateHud();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
+```
